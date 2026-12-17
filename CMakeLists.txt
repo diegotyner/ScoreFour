@@ -11,3 +11,6 @@ target_include_directories(myexec PRIVATE include)
 
 add_executable(mytest tests/test_l1.cpp src/board.cpp)
 target_include_directories(mytest PRIVATE include)
+
+add_executable(cli_game tests/cli_game.cpp src/board.cpp)
+target_include_directories(cli_game PRIVATE include)

@@ -1,25 +1,16 @@
 #pragma once
-
 #include <cstdint>
+#include "types.h"
 
+// No "Draw" state, that's a game state level concern
+// Only board full - edge case where last move draws but also wins
+enum class MoveResult : uint8_t { Invalid, Placed, Scored, BoardFull };
 
-enum class Player: uint8_t { One = 0, Two = 1 };
-
-// A Board is two independent bitboards, one per player.
-// A cell is empty if neither player's bit is set.
-struct Board {
-    uint64_t player1 = 0;
-    uint64_t player2 = 0;
+struct MoveOutcome {
+    MoveResult result;
+    uint8_t lines_completed; // 0 unless result == Scored || BoardFull
 };
 
-
-// Attempts to drop a piece for `player` into column (x, y).
-// Returns false if the column is full or (x, y) is out of range.
-enum class MoveResult { Invalid, Placed, Win };
-MoveResult try_move(Board& b, uint8_t x, uint8_t y, Player player);
-
-// Returns true if `player` has a winning line on the board.
-bool check_win(const Board& b, Player player, uint8_t last_offset);
-
-// Prints the board as 4 horizontal grids
+MoveOutcome try_move(Board& b, uint8_t x, uint8_t y, Player player);
+uint8_t count_completed_lines(const Board& b, Player player, uint8_t last_offset);
 void print_board(const Board& b);

@@ -6,12 +6,12 @@
 
 using namespace std;
 
-uint8_t offset_from_xyz(int x, int y, int z) {
-    return x + y * 4 + z * 16;
-}
+// offset_from_xyz(x,y,z) lives in types.h
+// Axis convention: x, y = floor coordinates (the "column" you drop into)
+//                  z    = height / gravity axis (0 = bottom, 3 = top)
 
-MoveResult try_move(Board& b, uint8_t x, uint8_t y, Player player) {
-    if (x>= 4 || y >= 4) return MoveResult::Invalid;
+MoveOutcome try_move(Board& b, uint8_t x, uint8_t y, Player player) {
+    if (x>= 4 || y >= 4) return {MoveResult::Invalid, 0};
 
     uint64_t occupancy_board = b.player1 | b.player2;
     uint8_t z = 0;
@@ -19,15 +19,19 @@ MoveResult try_move(Board& b, uint8_t x, uint8_t y, Player player) {
         z++;
 
     if (z >= 4)
-        return MoveResult::Invalid;
+        return {MoveResult::Invalid, 0};
 
     uint64_t& board = (player == Player::One) ? b.player1 : b.player2;
     uint8_t current_move_offset = offset_from_xyz(x, y, z);
     board |= 1ULL << current_move_offset;
 
-    if (check_win(b, player, current_move_offset)) return MoveResult::Win;
+    uint8_t lines = count_completed_lines(b, player, current_move_offset);
+    // board full (all 64 cells occupied) => return BoardFull and let server handle final game state (draw or won?)
+    if ((b.player1 | b.player2) == ~0ULL)
+        return {MoveResult::BoardFull, lines};
 
-    return MoveResult::Placed;
+    MoveResult result = (lines > 0 ) ? MoveResult::Scored : MoveResult::Placed;
+    return {result, lines};
 }
 
 // Positive dirs that can create a connect four
@@ -45,7 +49,7 @@ bool dir_is_valid(uint8_t x, uint8_t y, uint8_t z, uint8_t dir_to_check) {
     auto ok = [](int d, int start) {
         if (d == 1)  return start == 0;
         if (d == -1) return start == 3;
-        return true; 
+        return true;
     };
     return ok(dx, x) && ok(dy, y) && ok(dz, z);
 }
@@ -86,14 +90,15 @@ const vector<vector<uint64_t>>& get_lines_through() {
     return lines_through;
 }
 
-bool check_win(const Board& b, Player player, uint8_t last_offset) {
+uint8_t count_completed_lines(const Board& b, Player player, uint8_t last_offset) {
     uint64_t board = (player == Player::One) ? b.player1 : b.player2;
     auto& lines_through = get_lines_through();
+    uint8_t count = 0;
     for (uint64_t line : lines_through[last_offset]) {
         if ((board & line) == line)
-            return true;
+            count++;
     }
-    return false;
+    return count;
 }
 
 char cell_char(const Board& b, int x, int y, int z) {
@@ -104,12 +109,11 @@ char cell_char(const Board& b, int x, int y, int z) {
 }
 
 void print_board(const Board& b) {
+    // Panels are z-slices (z = gravity/height axis in this codebase).
     for (int z = 0; z < 4; z++) {
         cout << "z=" << z << "\t";
     }
     cout << "\n";
-
-    // Organizing printing by y (height) not by z (depth)
     for (int y = 3; y >= 0; y--) {
         for (int z = 0; z < 4; z++) {
             for (int x = 0; x < 4; x++) {
